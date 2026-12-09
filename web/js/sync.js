@@ -35,13 +35,18 @@ const Sync = {
     let changed = false;
     try {
       changed = (await this.push()) | (await this.pull());
+      await this.checkServer();
       this.state = 'ok'; this.lastError = '';
       localStorage.setItem('jlg_lastsync', String(Date.now()));
     } catch (e) {
       this.state = e.status === 401 ? 'auth' : (navigator.onLine ? 'error' : 'offline');
       this.lastError = e.message;
     } finally {
-      this.busy = false; UI && UI.chrome(); if (changed && UI) UI.refresh();
+      this.busy = false; UI && UI.chrome();
+      // Re-render the current screen when a pull brought new data — but never while a
+      // popup/modal is open, so an admin editing something isn't interrupted mid-action.
+      const modalOpen = (() => { const l = document.getElementById('layer'); return !!(l && l.innerHTML.trim()); })();
+      if (changed && UI && !modalOpen) UI.refresh();
     }
   },
 
@@ -79,6 +84,21 @@ const Sync = {
     return changed;
   },
 
+  // Detect an out-of-date server (e.g. one that doesn't yet know the `groups`
+  // table) so the app can warn the admin instead of silently dropping records.
+  async checkServer() {
+    try {
+      const url = Core.Auth.session && Core.Auth.session.serverUrl; if (!url) return;
+      const s = await this.status(url);
+      if (s && Array.isArray(s.tables)) {
+        const need = ['groups'];
+        this.serverStale = need.some((tbl) => !s.tables.includes(tbl));
+      } else {
+        this.serverStale = true;   // old server: no `tables` field at all
+      }
+    } catch (e) { /* offline / unreachable — leave as is */ }
+  },
+
   async status(serverUrl) {
     const r = await fetch(serverUrl.trim().replace(/\/+$/, '') + '/api/status', { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
@@ -89,6 +109,7 @@ const Sync = {
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.token) throw new Error(data.error || 'login failed');
     Core.Auth.set({ serverUrl, token: data.token, user: data.user });
+    this.cursor = 0;            // full re-pull — recovers all data after browser/local wipe
     await this.run();
   },
   async setup(serverUrl, name, username, password) {
@@ -100,10 +121,26 @@ const Sync = {
     await this.run();
   },
   signOut() { Core.Auth.set(null); this.state = 'local'; UI && UI.chrome(); if (UI) UI.refresh(); },
+
+  // ---- users management / password (need server) ----
+  async listUsers() { return (await this.api('/api/users')).users || []; },
+  async createUser(name, username, password, role) {
+    return this.api('/api/users', { method: 'POST', body: { name, username, password, role } });
+  },
+  async updateUser(id, patch) {
+    return this.api('/api/users/update', { method: 'POST', body: { id, ...patch } });
+  },
+  async changePassword(oldPassword, newPassword) {
+    return this.api('/api/password', { method: 'POST', body: { oldPassword, newPassword } });
+  },
 };
 
 window.Sync = Sync;
 window.addEventListener('online', () => Sync.run());
 window.addEventListener('offline', () => { Sync.state = Sync.configured() ? 'offline' : 'local'; UI && UI.chrome(); });
+// Pull the latest the moment the app is opened / focused, so a change made by
+// the admin (or anyone) on one device shows up as soon as you look at another.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Sync.run(); });
-setInterval(() => { if (!document.hidden) Sync.run(); }, 60000);
+window.addEventListener('focus', () => Sync.run());
+// And keep polling while open so active screens stay fresh without a manual reload.
+setInterval(() => { if (!document.hidden) Sync.run(); }, 20000);
