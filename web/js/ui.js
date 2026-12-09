@@ -395,14 +395,6 @@ const UI = {
           <div class="ntr-actcol"></div>
         </div>`;
         if (!copen) return;
-        if (canPay) {
-          const selN = node.groups.reduce((s, g) => s + g.loans.filter((l) => SEL.has(l.id)).length, 0);
-          rows += `<div class="bulkbar" data-bulk="${esc(cnum)}">
-            <label class="ba-all"><input type="checkbox" class="sel-all" data-sacenter="${esc(cnum)}"> ${t('selectAll')}</label>
-            <input type="date" class="bulk-date" value="${todayISO()}">
-            <button class="mini ba-pay" data-bcenter="${esc(cnum)}">✓ ${t('bulkPaid')} <span class="ba-n">(${selN})</span></button>
-          </div>`;
-        }
         node.groups.forEach((g) => {
           const gkey = cnum + '||' + g.id;
           const gopen = searching || EG.has(gkey);
@@ -416,6 +408,15 @@ const UI = {
             <div class="ntr-actcol">${g.id !== 'ungrouped' ? `<button class="mini" data-greport="${esc(cnum)}||${esc(g.id)}" title="${t('groupReport')}">📊</button>` : ''}</div>
           </div>`;
           if (!gopen) return;
+          if (canPay) {
+            const selN = g.loans.filter((l) => SEL.has(l.id)).length;
+            const allChk = g.loans.length > 0 && selN === g.loans.length ? 'checked' : '';
+            rows += `<div class="bulkbar" data-bulk="${esc(gkey)}">
+              <label class="ba-all"><input type="checkbox" class="sel-all" data-sagroup="${esc(gkey)}" ${allChk}> ${t('selectAll')}</label>
+              <input type="date" class="bulk-date" value="${todayISO()}">
+              <button class="mini ba-pay" data-bgroup="${esc(gkey)}">✓ ${t('bulkPaid')} <span class="ba-n">(${selN})</span></button>
+            </div>`;
+          }
           g.loans.forEach((l) => {
             const sttv = Core.loanStatus(l);
             const lp = isPending(l);
@@ -448,11 +449,18 @@ const UI = {
       });
       host.querySelectorAll('.ntr.leaf[data-detail]').forEach((row) => row.onclick = () => this.loanDetail(row.dataset.detail, draw));
 
-      // ---- bulk-paid: member checkboxes, select-all, and the Bulk Paid action ----
+      // ---- bulk-paid (per GROUP): member checkboxes, select-all, and Bulk Paid ----
+      const findGroup = (gkey) => {
+        const i = gkey.indexOf('||'); const cn = gkey.slice(0, i), gid = gkey.slice(i + 2);
+        const node = tree.find((n) => n.center.centerNumber === cn);
+        return node ? node.groups.find((g) => g.id === gid) : null;
+      };
       const refreshCounts = () => host.querySelectorAll('.bulkbar').forEach((bb) => {
-        const node = tree.find((n) => n.center.centerNumber === bb.dataset.bulk);
-        const n = node ? node.groups.reduce((s, g) => s + g.loans.filter((l) => SEL.has(l.id)).length, 0) : 0;
+        const g = findGroup(bb.dataset.bulk);
+        const n = g ? g.loans.filter((l) => SEL.has(l.id)).length : 0;
+        const tot = g ? g.loans.length : 0;
         const nspan = bb.querySelector('.ba-n'); if (nspan) nspan.textContent = `(${n})`;
+        const sa = bb.querySelector('.sel-all'); if (sa) sa.checked = tot > 0 && n === tot;
       });
       host.querySelectorAll('.m-chk').forEach((c) => c.onclick = (e) => {
         e.stopPropagation();
@@ -461,20 +469,20 @@ const UI = {
       });
       host.querySelectorAll('.sel-all').forEach((c) => c.onclick = (e) => {
         e.stopPropagation();
-        const node = tree.find((n) => n.center.centerNumber === c.dataset.sacenter); if (!node) return;
-        const ids = node.groups.flatMap((g) => g.loans.map((l) => l.id));
+        const g = findGroup(c.dataset.sagroup); if (!g) return;
+        const ids = g.loans.map((l) => l.id);
         const allSel = ids.length && ids.every((id) => SEL.has(id));
         ids.forEach((id) => allSel ? SEL.delete(id) : SEL.add(id));
         draw();
       });
       host.querySelectorAll('.ba-pay').forEach((b) => b.onclick = (e) => {
         e.stopPropagation();
-        const node = tree.find((n) => n.center.centerNumber === b.dataset.bcenter); if (!node) return;
+        const g = findGroup(b.dataset.bgroup); if (!g) return;
         const bar = b.closest('.bulkbar');
         const dateStr = (bar.querySelector('.bulk-date') || {}).value || todayISO();
         const [yy, mm, dd] = dateStr.split('-');
         const chosenDMY = `${dd}-${mm}-${yy}`;  // match the schedule's DD-MM-YYYY due date exactly
-        const picked = node.groups.flatMap((g) => g.loans).filter((l) => SEL.has(l.id));
+        const picked = g.loans.filter((l) => SEL.has(l.id));
         if (!picked.length) { toast(t('noneSelected')); return; }
         if (!confirm(t('bulkPaidConfirm').replace('{n}', picked.length).replace('{d}', dateStr))) return;
         let done = 0;

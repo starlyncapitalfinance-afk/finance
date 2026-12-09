@@ -20,7 +20,7 @@ button{cursor:pointer;border:0;font-family:inherit}
 /* sidebar */
 .side{width:230px;flex:0 0 230px;background:var(--sidebar);color:var(--sidebar-text);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0)}
 .logo{margin:14px;background:#fff;border-radius:12px;padding:8px;text-align:center}
-.logo img{max-height:56px}
+.logo img{max-height:88px}
 .nav{flex:1;overflow:auto;padding:0 8px}
 .grp{color:var(--sidebar-muted);font-size:11px;font-weight:700;padding:14px 10px 4px;text-transform:uppercase}
 .navlink{display:block;padding:10px 12px;border-radius:10px;color:var(--sidebar-text);text-decoration:none;font-size:14px;margin-bottom:2px}
