@@ -1530,18 +1530,8 @@ const UI = {
         </div>
       </div>
 
-      <div class="eodsec s5">
-        <div class="eodtitle"><span class="eodnum">4</span> Cash Denomination Tally</div>
-        <div class="denomgrid">
-          ${DEN.map((d) => `<div class="dcell"><div class="dlab">₹${d}</div><input class="dcount" data-d="${d}" value="${st.denom[d] || 0}" inputmode="numeric"/><div class="damt" id="damt-${d}">₹ 0.00</div></div>`).join('')}
-          <div class="dcell"><div class="dlab">Coins</div><input class="dcount" data-d="coins" value="${st.denom.coins || 0}" inputmode="decimal"/><div class="damt" id="damt-coins">₹ 0.00</div></div>
-        </div>
-        <div class="eodrow tot"><span>Denomination Total</span>${money('a-dentot', 0, 1)}</div>
-      </div>
-
       <div class="eodsec s6">
-        <div class="cihleft"><span class="eodtitle" style="margin:0"><span class="eodnum">5</span> Cash in Hand</span><span class="cih" id="a-cih">₹ 0.00</span></div>
-        <div id="a-tally"></div>
+        <div class="cihleft"><span class="eodtitle" style="margin:0"><span class="eodnum">4</span> Cash in Hand</span><span class="cih" id="a-cih">₹ 0.00</span></div>
       </div>
 
       <div class="eodbtns">
@@ -1563,36 +1553,20 @@ const UI = {
 
     const recompute = () => {
       st.addFund = num('m-fund'); st.bankDeposit = num('m-bank');
-      let denTot = 0;
-      [...host.querySelectorAll('.dcount')].forEach((x) => {
-        const d = x.dataset.d; const c = Core.num(x.value); st.denom[d] = c;
-        const amt = d === 'coins' ? c : c * Number(d);
-        const lbl = $('#damt-' + d); if (lbl) lbl.textContent = '₹ ' + Core.inr(amt);
-        denTot += amt;
-      });
       const expTot = st.expenses.reduce((s, e) => s + Core.num(e.amt), 0);
       const cashIn = auto.emiCollected + st.addFund;
       const disbursed = disbEditable ? num('a-disb') : disbVal;
       const cashOut = disbursed + expTot + st.bankDeposit;
       const cih = auto.opening + cashIn - cashOut;
       setRO('a-cashin', cashIn); setRO('a-exptot', expTot); setRO('a-cashout', cashOut);
-      setRO('a-dentot', denTot);
-      const tally = Math.abs(denTot - cih) < 0.01;
       const cihEl = $('#a-cih');
       cihEl.textContent = '₹ ' + Core.inr(cih);
       cihEl.style.color = '#fff';
-      const te = $('#a-tally');
-      const pill = (bg, color, txt) => `<span style="background:${bg};color:${color};font-weight:800;font-size:12.5px;padding:6px 12px;border-radius:9px;white-space:nowrap">${txt}</span>`;
-      if (te) te.innerHTML = (denTot === 0 && Math.abs(cih) > 0.01)
-        ? pill('rgba(255,255,255,.22)', '#fff', 'Count cash to verify')
-        : (tally
-            ? pill('#fff', '#059669', '✓ Tallied')
-            : pill('#fff', '#DC2626', '✗ ' + (denTot - cih >= 0 ? '+' : '') + Core.inr(denTot - cih)));
-      st._computed = { cashIn, cashOut, expTot, denTot, cih, disbursed, ...auto, date: dateStr };
+      st._computed = { cashIn, cashOut, expTot, denTot: 0, cih, disbursed, ...auto, date: dateStr };
     };
 
     $('#eod-date').onchange = (e) => { this._eodDate = e.target.value; this.eodEntry(host); };
-    host.querySelectorAll('#m-fund,#m-bank,#a-disb,.dcount').forEach((x) => x.oninput = recompute);
+    host.querySelectorAll('#m-fund,#m-bank,#a-disb').forEach((x) => x.oninput = recompute);
     $('#m-addexp').onclick = () => { st.expenses.push({ name: '', amt: 0 }); renderExp(); };
     try { renderExp(); recompute(); } catch (e) { console.error('EOD calc error', e); toast('EOD calc: ' + (e.message || e)); }
 
