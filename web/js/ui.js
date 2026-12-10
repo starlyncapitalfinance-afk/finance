@@ -1383,57 +1383,50 @@ const UI = {
       int: ic('<path d="M3 17l6-6 4 4 7-7"/><path d="M14 8h6v6"/>'),
       cli: ic('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M16 4.6a3 3 0 0 1 0 5.8M21 20c0-2.5-1.3-4.2-3.4-4.8"/>'),
     };
-    const card = (label, val, grad, icon, sub, money) =>
-      `<div class="dcard grad" style="background:${grad}">
-         <div class="dico">${icon}</div>
-         <div class="dval">${money === false ? val : '₹ ' + Core.inr(val)}</div>
-         <div class="dlbl">${label}</div>
-         ${sub ? `<div class="dsub">${sub}</div>` : ''}
+    const kt = (label, val, grad, icon, sub, money) =>
+      `<div class="ktile grad" style="background:${grad}">
+         <div class="khd"><div class="kico">${icon}</div>${sub ? `<span class="kchg">${sub}</span>` : ''}</div>
+         <div class="kval num">${money === false ? val : '₹ ' + Core.inr(val)}</div>
+         <div class="klbl">${label}</div>
        </div>`;
+    const earnedPct = totalExpProfit > 0 ? Math.min(100, Math.max(0, earnedProfit / totalExpProfit * 100)) : 0;
 
     v.innerHTML = `
       <div class="dashhead">
-        <div><h2>${t('dashboard')}</h2><div class="dashsub">${clients} ${t('totalClients').toLowerCase()}</div></div>
+        <div><h2>${t('dashboard')}</h2><div class="dashsub">${clients} ${t('totalClients').toLowerCase()} · ${active} ${t('active').toLowerCase ? t('active').toLowerCase() : 'active'}</div></div>
       </div>
-      <div class="dgrid">
-        ${card(t('totalLoanAmt'), loanTotal, 'linear-gradient(135deg,#7A6CF0,#9D8DF8)', DIC.loan, loans.length + ' loans')}
-        ${card(t('outstanding'), outstanding, 'linear-gradient(135deg,#FB6FA0,#F04E78)', DIC.out, 'to collect')}
-        ${card(t('documentCharge'), docCharge, 'linear-gradient(135deg,#2FD4C0,#0FB0A2)', DIC.doc, 'upfront')}
-        ${card(t('totalInterest'), interestTotal, 'linear-gradient(135deg,#FBB24C,#F2840F)', DIC.int, 'projected')}
-        ${card(t('totalClients'), clients, 'linear-gradient(135deg,#5BA7FF,#3B7BF6)', DIC.cli, 'active', false)}
+      <div class="ktiles">
+        ${kt(t('totalLoanAmt'), loanTotal, 'linear-gradient(135deg,#7A6CF0,#9D8DF8)', DIC.loan, loans.length + ' loans')}
+        ${kt(t('outstanding'), outstanding, 'linear-gradient(135deg,#FB6FA0,#F04E78)', DIC.out, t('toCollect'))}
+        ${kt(t('documentCharge'), docCharge, 'linear-gradient(135deg,#2FD4C0,#0FB0A2)', DIC.doc, t('upfront'))}
+        ${kt(t('totalInterest'), interestTotal, 'linear-gradient(135deg,#FBB24C,#F2840F)', DIC.int, t('projected'))}
+        ${kt(t('totalClients'), clients, 'linear-gradient(135deg,#5BA7FF,#3B7BF6)', DIC.cli, t('active'), false)}
+      </div>
+
+      <div class="card pnl2card">
+        <div class="pnl2head"><div><b>${t('profitLoss')}</b><div class="dashsub">${t('projected')} · ${t('realPL')}</div></div><span class="roibadge">${t('roi')} ${roi.toFixed(1)}%</span></div>
+        <div class="pnl2grid">
+          <div class="pnl2col">
+            <div class="pnl2tag">${t('projected')}</div>
+            <div class="pnl2row"><span>${t('totalExpectedProfit')}</span><b class="num">₹ ${Core.inr(totalExpProfit)}</b></div>
+            <div class="pnl2row"><span>${t('earnedProfit')}</span><b class="num pos">₹ ${Core.inr(earnedProfit)}</b></div>
+            <div class="earnedbar"><i style="width:${earnedPct.toFixed(0)}%"></i></div>
+            <div class="pnl2mini">${earnedPct.toFixed(0)}% ${t('ofExpectedEarned')}</div>
+          </div>
+          <div class="pnl2col">
+            <div class="pnl2tag">${t('realPL')}</div>
+            <div class="pnl2row"><span>${t('collected')}</span><b class="num pos">₹ ${Core.inr(collected)}</b></div>
+            <div class="pnl2row"><span>${t('totalDelivered')}</span><b class="num">₹ ${Core.inr(delivered)}</b></div>
+            <div class="pnl2row"><span>${t('expenses')}</span><b class="num">₹ ${Core.inr(expenses)}</b></div>
+          </div>
+        </div>
+        <div class="net2"><div><div class="net2l">${t('netCashPosition')}</div><div class="net2s">${t('collected')} − ${t('totalDelivered')} − ${t('expenses')}</div></div><div class="net2v num ${realPL < 0 ? 'neg' : 'pos'}">${realPL < 0 ? '−' : ''}₹ ${Core.inr(Math.abs(realPL))}</div></div>
       </div>
 
       <div class="dash-bottom" style="margin-top:14px">
-        <div class="card" style="padding:16px">
-          <b>${t('overview')}</b>
-          <div style="margin-top:8px">${this._columns([
-            { label: t('totalLoanAmt'), value: loanTotal, color: '#3B6FE0' },
-            { label: t('outstanding'), value: outstanding, color: '#DC2626' },
-            { label: t('documentCharge'), value: docCharge, color: '#0EA5A4' },
-            { label: t('totalInterest'), value: interestTotal, color: '#D4AF60' },
-            { label: t('collected'), value: collected, color: '#059669' },
-          ])}</div>
-        </div>
         <div class="card" style="padding:16px">
           <b>${t('collectionTrend')}</b>
           <div style="margin-top:8px">${this._line(trend, trendLabels)}</div>
-        </div>
-      </div>
-
-      <div class="dash-bottom" style="margin-top:14px">
-        <div class="card" style="padding:16px">
-          <b>${t('profitLoss')}</b>
-          <div class="pnl">
-            <div class="pnlsub">${t('projected')}</div>
-            <div class="pnlrow"><span>${t('totalExpectedProfit')}</span><b style="color:#7C3AED">₹ ${Core.inr(totalExpProfit)}</b></div>
-            <div class="pnlrow"><span>${t('earnedProfit')}</span><b style="color:#059669">₹ ${Core.inr(earnedProfit)}</b></div>
-            <div class="pnlrow"><span>${t('roi')}</span><span class="pill Active">${roi.toFixed(1)}%</span></div>
-            <div class="pnlsub">${t('realPL')}</div>
-            <div class="pnlrow"><span>${t('collected')}</span><b style="color:#059669">₹ ${Core.inr(collected)}</b></div>
-            <div class="pnlrow"><span>${t('totalDelivered')}</span><b style="color:#374151">₹ ${Core.inr(delivered)}</b></div>
-            <div class="pnlrow"><span>${t('expenses')}</span><b style="color:#DC2626">₹ ${Core.inr(expenses)}</b></div>
-            <div class="netbox"><span>${t('netCashPosition')}</span><b style="color:${realPL >= 0 ? '#059669' : '#DC2626'}">${realPL < 0 ? '−' : ''}₹ ${Core.inr(Math.abs(realPL))}</b></div>
-          </div>
         </div>
         <div class="card" style="padding:16px">
           <b>${t('profitByCenter')}</b>
