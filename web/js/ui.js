@@ -53,6 +53,7 @@ const UI = {
     if (!Core.Auth.signedIn) return this.renderAuth();
     const app = $('#app');
     const hash = location.hash || '#/dashboard';
+    const alerts = this._alerts();
     app.innerHTML = `
       <aside class="side">
         <div class="logo"><img src="icon-192.png?v=20261209d" alt="logo"/></div>
@@ -70,19 +71,57 @@ const UI = {
         <header class="top">
           <button class="burger" data-act="menu">☰</button>
           <div class="title">${t('appName')}</div>
-          ${this.syncBadge()}
+          <label class="topsearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><input id="topq" placeholder="${t('searchCustomer')}" autocomplete="off"/></label>
+          <div class="topacts">
+            ${this.syncBadge()}
+            <button class="iconbtn" data-act="theme" title="${t('appearance')}">${this._themeIcon()}</button>
+            <button class="iconbtn" data-act="bell" title="${t('alerts')}">${alerts.length ? '<span class="ic-dot"></span>' : ''}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9a6 6 0 1112 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 20a2 2 0 004 0"/></svg></button>
+          </div>
+          <div class="notifpanel" id="notifPanel" hidden>${this._notifHtml(alerts)}</div>
         </header>
         ${(Sync.serverStale && Core.Auth.isAdmin) ? `<div class="warnbar">⚠ ${t('serverStale')}</div>` : ''}
         <section id="view"></section>
       </main>`;
     app.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => this.act(b.dataset.act));
+    const tq = $('#topq'); if (tq) tq.onkeydown = (e) => { if (e.key === 'Enter') { this._pendingSearch = tq.value.trim(); if (location.hash.startsWith('#/jlg/records')) this.route(location.hash); else location.hash = '#/jlg/records'; } };
     this.route(hash);
+  },
+
+  _themeIcon() {
+    const dark = (window.getTheme && getTheme()) === 'midnight';
+    return dark
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg>';
+  },
+  _alerts() {
+    const loans = Core.all('loans');
+    const overdue = loans.filter((l) => Core.loanStatus(l) === 'Overdue').length;
+    const _td = new Date(); _td.setHours(0, 0, 0, 0);
+    const p2 = (x) => String(x).padStart(2, '0');
+    const todayDMY = `${p2(_td.getDate())}-${p2(_td.getMonth() + 1)}-${_td.getFullYear()}`;
+    let duePending = 0;
+    loans.forEach((l) => { if (Core.loanStatus(l) === 'Closed') return; const wk = Core.loanSchedule(l).find((w) => w.dueDate === todayDMY); if (wk && !(wk.saved && Core.num(wk.saved.amountPaid) > 0)) duePending++; });
+    const a = [];
+    if (duePending) a.push({ kind: 'warn', text: `${duePending} ${t('collectionsDueToday')}` });
+    if (overdue) a.push({ kind: 'crit', text: `${overdue} ${t('overdueWord')}` });
+    if (window.Sync && Sync.state === 'auth') a.push({ kind: 'warn', text: t('serverStale') });
+    return a;
+  },
+  _notifHtml(alerts) {
+    return `<div class="nhd">${t('alerts')}</div>${alerts.length ? alerts.map((x) => `<div class="notifrow"><span class="nd ${x.kind}"></span><span>${esc(x.text)}</span></div>`).join('') : `<div class="notifempty">${t('allCaughtUp')}</div>`}`;
   },
 
   act(a) {
     if (a === 'logout') { if (confirm('Log out?')) Sync.signOut(); }
     if (a === 'lang') { setLang(getLang() === 'en' ? 'ta' : 'en'); this.refresh(); }
     if (a === 'menu') { $('#app').classList.toggle('open'); }
+    if (a === 'theme') {
+      const cur = getTheme();
+      if (cur === 'midnight') setTheme(localStorage.getItem('jlg_lighttheme') || 'ocean');
+      else { try { localStorage.setItem('jlg_lighttheme', cur); } catch (e) {} setTheme('midnight'); }
+      const btn = document.querySelector('.iconbtn[data-act="theme"]'); if (btn) btn.innerHTML = this._themeIcon();
+    }
+    if (a === 'bell') { const p = $('#notifPanel'); if (p) p.hidden = !p.hidden; }
   },
 
   chrome() { const b = $('.badge'); if (b) b.outerHTML = this.syncBadge(); },
@@ -315,6 +354,7 @@ const UI = {
   jlgRecords(v) {
     // Always start fresh when landing on Loan Records (reset search + collapse all).
     const st = (this._jf = { q: '', status: '', center: '', group: '' });
+    if (this._pendingSearch) { st.q = this._pendingSearch; this._pendingSearch = ''; }
     const EC = new Set();  // expanded center numbers
     const EG = new Set();  // expanded "centerNumber||groupId" keys
     let exported = [];
@@ -500,7 +540,7 @@ const UI = {
       <div class="pagehead"><h2>${t('loanRecords')} <span id="jlg-count" class="muted"></span></h2>
         <button id="jlg-xls" class="mini" style="background:#059669">⬇ ${t('excel')}</button></div>
       <div class="card filters">
-        <input id="jf-q" placeholder="🔍 ${t('searchCustomer')}"/>
+        <input id="jf-q" value="${esc(st.q)}" placeholder="🔍 ${t('searchCustomer')}"/>
         <select id="jf-center"><option value="">${t('allCenters')}</option>${Core.all('centers').sort((a,b)=>(a.centerNumber>b.centerNumber?1:-1)).map((c)=>`<option value="${esc(c.centerNumber)}">${esc(c.centerNumber)} — ${esc(c.centerName)}</option>`).join('')}</select>
         <select id="jf-group"><option value="">${t('allGroups')}</option></select>
         <select id="jf-status"><option value="">${t('status')}: All</option><option>Active</option><option>Closed</option><option>Overdue</option></select>
@@ -946,6 +986,16 @@ const UI = {
     const admin = Core.Auth.canManage;   // Admin or Manager can edit/delete centers
     const st = this._cf || (this._cf = { num: '', name: '', page: 1 });
     const PER = 12; let current = [];
+    const AVG = ['linear-gradient(135deg,#6D4AFF,#B04AFF)', 'linear-gradient(135deg,#0FB5A6,#1F8FE0)', 'linear-gradient(135deg,#E36414,#E5484D)', 'linear-gradient(135deg,#8B2FC9,#E5484D)', 'linear-gradient(135deg,#3B7BF6,#5BA7FF)', 'linear-gradient(135deg,#E39400,#F2840F)'];
+    const avFor = (s) => AVG[Math.abs(String(s || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % AVG.length];
+    const initFor = (s) => esc(String(s || '??').trim().slice(0, 2).toUpperCase());
+    const aggFor = (cnum) => {
+      const ls = Core.all('loans').filter((l) => (l.centerNumber || '') === cnum);
+      const amt = ls.reduce((s, l) => s + Core.num(l.loanAmt), 0);
+      const coll = ls.reduce((s, l) => s + Core.totalCollected(l.id), 0);
+      const exp = ls.reduce((s, l) => s + (Core.num(l.totalCollectable) || Core.num(l.emi) * (parseInt(l.tenure || 0, 10) || 0)), 0);
+      return { members: ls.length, amt, coll, pct: exp > 0 ? Math.round(coll / exp * 100) : 0 };
+    };
     const draw = () => {
       let rows = Core.all('centers').sort((a, b) => (a.centerNumber > b.centerNumber ? -1 : 1));
       rows = rows.filter((r) =>
@@ -957,25 +1007,28 @@ const UI = {
       $('#c-count').textContent = `(${rows.length})`;
       $('#c-body').innerHTML = slice.length ? slice.map((r) => {
         const gc = Core.groupsForCenter(r.centerNumber).length;
-        return `
-        <tr><td>${esc(r.centerNumber)}</td><td>${esc(r.centerName)}</td><td>${esc(r.village || '-')}</td><td>${esc(r.staffName || '-')}</td>
-        <td><button class="mini ghost" data-grp="${esc(r.id)}">👥 ${t('groups')} (${gc})</button></td>
-        <td style="white-space:nowrap">${admin ? `<button class="mini ghost" data-edit="${esc(r.id)}" title="${t('edit')}">✏️</button> <button class="mini del" data-del="${esc(r.id)}">🗑</button>` : ''}</td></tr>`;
+        const a = aggFor(r.centerNumber);
+        return `<div class="ctrow" data-grp="${esc(r.id)}" role="button">
+          <div class="ct-name"><div class="ct-ava" style="background:${avFor(r.centerName || r.centerNumber)}">${initFor(r.centerName || r.centerNumber)}</div>
+            <div><div class="ct-n">${esc(r.centerName)}</div><div class="ct-v">${esc(r.village || '-')} · ${gc} ${t('groups').toLowerCase()}</div></div></div>
+          <div class="ct-cell"><div class="k">${t('members')}</div><div class="vv num">${a.members}</div></div>
+          <div class="ct-cell"><div class="k">${t('loanAmt')}</div><div class="vv num">₹ ${Core.inr(a.amt)}</div></div>
+          <div class="ct-prog"><div class="ct-bar"><i style="width:${a.pct}%"></i></div><div class="ct-pm"><span>${t('collected')} ₹ ${Core.inr(a.coll)}</span><span>${a.pct}%</span></div></div>
+          <div class="ct-act">${admin ? `<button class="mini ghost" data-edit="${esc(r.id)}" title="${t('edit')}">✏️</button><button class="mini del" data-del="${esc(r.id)}" title="del">🗑</button>` : ''}</div>
+        </div>`;
       }).join('')
-        : `<tr><td colspan="6" class="empty">No centers</td></tr>`;
+        : `<div class="empty" style="padding:24px">No centers</div>`;
       $('#c-pager').innerHTML = `<button class="mini ghost" ${st.page<=1?'disabled':''} id="cp-prev">◀</button><span class="muted">Page ${st.page} / ${pages}</span><button class="mini ghost" ${st.page>=pages?'disabled':''} id="cp-next">▶</button>`;
       const pv=$('#cp-prev'),nx=$('#cp-next'); if(pv)pv.onclick=()=>{st.page--;draw();}; if(nx)nx.onclick=()=>{st.page++;draw();};
-      $('#c-body').querySelectorAll('[data-del]').forEach((b)=>b.onclick=()=>{ if(confirm('Delete center?')){Core.removeRec('centers',b.dataset.del);draw();} });
-      $('#c-body').querySelectorAll('[data-grp]').forEach((b)=>b.onclick=()=>this.manageGroups(b.dataset.grp, draw));
-      $('#c-body').querySelectorAll('[data-edit]').forEach((b)=>b.onclick=()=>this.editCenter(b.dataset.edit, draw));
+      $('#c-body').querySelectorAll('[data-del]').forEach((b)=>b.onclick=(e)=>{ e.stopPropagation(); if(confirm('Delete center?')){Core.removeRec('centers',b.dataset.del);draw();} });
+      $('#c-body').querySelectorAll('.ctrow[data-grp]').forEach((row)=>row.onclick=()=>this.manageGroups(row.dataset.grp, draw));
+      $('#c-body').querySelectorAll('[data-edit]').forEach((b)=>b.onclick=(e)=>{ e.stopPropagation(); this.editCenter(b.dataset.edit, draw); });
     };
     v.innerHTML = `
       <div class="pagehead"><h2>${t('centerRecords')} <span id="c-count" class="muted"></span></h2>
         <button id="c-xls" class="mini" style="background:#059669">⬇ ${t('excel')}</button></div>
       <div class="card filters"><input id="cf-num" placeholder="${t('centerNo')}"/><input id="cf-name" placeholder="${t('centerName')}"/></div>
-      <div class="dtable"><table class="dtbl">
-        <thead><tr><th>${t('centerNo')}</th><th>${t('centerName')}</th><th>${t('village')}</th><th>${t('staff')}</th><th>${t('groups')}</th><th></th></tr></thead>
-        <tbody id="c-body"></tbody></table></div>
+      <div class="card crlist" id="c-body"></div>
       <div class="pager" id="c-pager"></div>`;
     $('#cf-num').oninput=(e)=>{st.num=e.target.value;st.page=1;draw();};
     $('#cf-name').oninput=(e)=>{st.name=e.target.value;st.page=1;draw();};
@@ -1391,6 +1444,29 @@ const UI = {
        </div>`;
     const earnedPct = totalExpProfit > 0 ? Math.min(100, Math.max(0, earnedProfit / totalExpProfit * 100)) : 0;
 
+    // avatar helpers (shared look with Centers)
+    const AVG = ['linear-gradient(135deg,#6D4AFF,#B04AFF)', 'linear-gradient(135deg,#0FB5A6,#1F8FE0)', 'linear-gradient(135deg,#E36414,#E5484D)', 'linear-gradient(135deg,#8B2FC9,#E5484D)', 'linear-gradient(135deg,#3B7BF6,#5BA7FF)', 'linear-gradient(135deg,#E39400,#F2840F)'];
+    const avFor = (s) => AVG[Math.abs(String(s || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % AVG.length];
+    const initFor = (s) => esc(String(s || '??').trim().slice(0, 2).toUpperCase());
+
+    // today's collections by center (instalments due today)
+    const wdName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()];
+    const _td = new Date(); _td.setHours(0, 0, 0, 0);
+    const _p2 = (x) => String(x).padStart(2, '0');
+    const todayDMY = `${_p2(_td.getDate())}-${_p2(_td.getMonth() + 1)}-${_td.getFullYear()}`;
+    const tcMap = {};
+    loans.forEach((l) => {
+      if (Core.loanStatus(l) === 'Closed') return;
+      const wk = Core.loanSchedule(l).find((w) => w.dueDate === todayDMY);
+      if (!wk) return;
+      const key = l.centerName || l.centerNumber || '—';
+      const c = tcMap[key] || (tcMap[key] = { name: key, exp: 0, col: 0, due: 0 });
+      c.exp += Core.num(l.emi);
+      c.col += wk.saved ? Core.num(wk.saved.amountPaid) : 0;
+      c.due++;
+    });
+    const todayList = Object.values(tcMap).sort((a, b) => b.exp - a.exp);
+
     v.innerHTML = `
       <div class="dashhead">
         <div><h2>${t('dashboard')}</h2><div class="dashsub">${clients} ${t('totalClients').toLowerCase()} · ${active} ${t('active').toLowerCase ? t('active').toLowerCase() : 'active'}</div></div>
@@ -1423,15 +1499,17 @@ const UI = {
         <div class="net2"><div><div class="net2l">${t('netCashPosition')}</div><div class="net2s">${t('collected')} − ${t('totalDelivered')} − ${t('expenses')}</div></div><div class="net2v num ${realPL < 0 ? 'neg' : 'pos'}">${realPL < 0 ? '−' : ''}₹ ${Core.inr(Math.abs(realPL))}</div></div>
       </div>
 
-      <div class="dash-bottom" style="margin-top:14px">
-        <div class="card" style="padding:16px">
-          <b>${t('collectionTrend')}</b>
-          <div style="margin-top:8px">${this._line(trend, trendLabels)}</div>
-        </div>
-        <div class="card" style="padding:16px">
-          <b>${t('profitByCenter')}</b>
-          <div style="margin-top:8px">${centerProfit.length ? this._columns(centerProfit) : `<div class="muted" style="padding:14px 0">—</div>`}</div>
-        </div>
+      <div class="card tcoll" style="margin-top:14px">
+        <div class="tcoll-head"><div><b>${t('todaysCollections')}</b><div class="dashsub">${wdName} · ${todayList.length} ${t('centersWord')}</div></div></div>
+        ${todayList.length ? todayList.map((c) => {
+          const pct = c.exp > 0 ? Math.round(c.col / c.exp * 100) : 0;
+          const chip = pct >= 100 ? `<span class="tchip ok">${t('completed')}</span>` : (c.col <= 0 ? `<span class="tchip due">${c.due} ${t('pending')}</span>` : `<span class="tchip part">${t('partial')}</span>`);
+          return `<div class="tcrow">
+            <div class="ct-name"><div class="ct-ava" style="background:${avFor(c.name)}">${initFor(c.name)}</div><div><div class="ct-n">${esc(c.name)}</div><div class="ct-v">${c.due} ${t('dueToday')}</div></div></div>
+            <div class="ct-prog"><div class="ct-bar"><i style="width:${pct}%"></i></div><div class="ct-pm"><span>₹ ${Core.inr(c.col)} / ₹ ${Core.inr(c.exp)}</span><span>${pct}%</span></div></div>
+            ${chip}
+          </div>`;
+        }).join('') : `<div class="empty" style="padding:22px">${t('noCollectionsToday')}</div>`}
       </div>`;
   },
 
