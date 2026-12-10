@@ -664,6 +664,43 @@ h2, .dval, .top .title{ letter-spacing:-.02em }
 :root[data-theme="midnight"] .chrome-top,
 :root[data-theme="midnight"] .sum{background:#10182B;border-color:var(--line)}
 
+/* dark theme: force readable text on every surface (overrides hardcoded light-theme colors) */
+:root[data-theme="midnight"] .navlink,
+:root[data-theme="midnight"] .side-foot button,
+:root[data-theme="midnight"] .lang{color:var(--sidebar-text)}
+:root[data-theme="midnight"] .navlink.active{color:var(--brand)}
+:root[data-theme="midnight"] .dtbl td,
+:root[data-theme="midnight"] .dtbl td.num,
+:root[data-theme="midnight"] .acc-chead .chead-txt b,
+:root[data-theme="midnight"] .acc-ghead .gname,
+:root[data-theme="midnight"] .cust-row .cust-main b,
+:root[data-theme="midnight"] .grow .gmeta b,
+:root[data-theme="midnight"] .mrow .gmeta b,
+:root[data-theme="midnight"] .ntr.lvl0 .ntr-txt b,
+:root[data-theme="midnight"] .ntr.lvl1 .ntr-txt b,
+:root[data-theme="midnight"] .ntr.lvl2 .ntr-txt b,
+:root[data-theme="midnight"] .ct-n,
+:root[data-theme="midnight"] .ls-row b{color:var(--ink)}
+:root[data-theme="midnight"] .pnlrow>span,
+:root[data-theme="midnight"] .sum div,
+:root[data-theme="midnight"] .pager,
+:root[data-theme="midnight"] .ntr-num,
+:root[data-theme="midnight"] .ct-v,
+:root[data-theme="midnight"] .ls-row span,
+:root[data-theme="midnight"] .modal-head .rsub{color:var(--muted)}
+/* dark theme: remap hardcoded-light surfaces used by the new components */
+:root[data-theme="midnight"] .ntr.ctr-row,
+:root[data-theme="midnight"] .loansum,
+:root[data-theme="midnight"] .pnl2col,
+:root[data-theme="midnight"] .tcoll-head,
+:root[data-theme="midnight"] .crlist,
+:root[data-theme="midnight"] .tcoll{background:var(--card)}
+:root[data-theme="midnight"] .pnl2col{background:#10182B}
+:root[data-theme="midnight"] .ct-bar,
+:root[data-theme="midnight"] .earnedbar{background:#0E1526;border-color:#2A3450}
+:root[data-theme="midnight"] .iconbtn{background:#0E1526;border-color:#2A3450;color:var(--muted)}
+:root[data-theme="midnight"] .topsearch{background:#0E1526;border-color:#2A3450}
+
 /* ---- theme picker (settings) ---- */
 .themegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-top:6px}
 .themecard{border:2px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;background:var(--card);
@@ -928,3 +965,30 @@ h2, .dval, .top .title{ letter-spacing:-.02em }
   .ntr.ctr-row{flex-wrap:wrap}
   .ntr.ctr-row .ctr-prog{flex:1 1 100%;max-width:none}
 }
+
+/* center-row loan amount cell */
+.ntr.ctr-row .ctr-amt{flex:0 0 auto;text-align:right;min-width:120px}
+.ntr.ctr-row .ctr-amt .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.ntr.ctr-row .ctr-amt .vv{font-weight:600;font-size:14px;color:var(--ink);text-align:right}
+@media(max-width:640px){.ntr.ctr-row .ctr-amt{min-width:0;flex:1 1 auto;text-align:left}.ntr.ctr-row .ctr-amt .vv{text-align:left}}
+
+/* ============================================================
+   NEW LOAN — two-column split (form + sticky summary)
+   ============================================================ */
+.nl-split{display:grid;grid-template-columns:1fr 320px;gap:18px;align-items:start}
+.nl-split .form{margin:0}
+.nl-side{position:sticky;top:16px}
+.loansum{padding:18px}
+.loansum .ls-title{margin:0 0 14px;font-size:16px;font-weight:600;color:var(--ink)}
+.ls-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ls-row span{color:var(--muted);font-size:13.5px}
+.ls-row b{color:var(--ink);font-weight:600;font-size:14px}
+.ls-emi{margin:16px 0 14px;border-radius:14px;padding:16px 18px;color:#fff;background:linear-gradient(135deg,#7A6CF0,#9D8DF8)}
+.ls-emi-l{font-size:12.5px;font-weight:600;opacity:.92;margin-bottom:4px}
+.ls-emi-v{font-size:26px;font-weight:700;line-height:1;text-align:left}
+.ls-create{width:100%;background:linear-gradient(135deg,#6D4AFF,#7A6CF0);color:#fff}
+@media(max-width:900px){
+  .nl-split{grid-template-columns:1fr}
+  .nl-side{position:static}
+}
+.loansum .ls-clear{width:100%;margin-top:8px}

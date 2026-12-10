@@ -201,6 +201,7 @@ const UI = {
         </div>
       </div>
       <input type="file" id="f-scan" accept="image/*" capture="environment" hidden/>
+      <div class="nl-split">
       <div class="card form">
         <label>${t('center')} <span class="req">*</span></label>
         <select id="f-center">${centers.length ? centers.map((c) => `<option value="${esc(c.id)}">${esc(c.centerNumber)} — ${esc(c.centerName)}</option>`).join('') : `<option value="">(no centers — create one first)</option>`}</select>
@@ -236,7 +237,22 @@ const UI = {
           <div><label>${t('nominee')}</label><input id="f-nom"/></div>
           <div><label>${t('relation')}</label><select id="f-rel">${rels.map((r) => `<option>${r}</option>`).join('')}</select></div>
         </div>
-        <div class="row-btn"><button id="f-save" class="btn-accent">${t('save')}</button><button id="f-clear" class="btn-ghost">${t('clear')}</button></div>
+      </div>
+      <aside class="nl-side">
+        <div class="card loansum">
+          <h3 class="ls-title">${t('loanSummary')}</h3>
+          <div class="ls-row"><span>${t('documentCharge')}</span><b id="s-doc" class="num">₹0</b></div>
+          <div class="ls-row"><span>${t('totalInterest')}</span><b id="s-int" class="num">₹0</b></div>
+          <div class="ls-row"><span>${t('totalRepayable')}</span><b id="s-rep" class="num">₹0</b></div>
+          <div class="ls-row"><span>${t('firstDue')}</span><b id="s-due">—</b></div>
+          <div class="ls-emi">
+            <div class="ls-emi-l" id="s-emilabel">${t('weeklyEmi')}</div>
+            <div class="ls-emi-v num" id="s-emi">₹0</div>
+          </div>
+          <button id="f-save" class="btn-accent ls-create">${t('createLoan')}</button>
+          <button id="f-clear" class="btn-ghost ls-clear">${t('clear')}</button>
+        </div>
+      </aside>
       </div>`;
 
     // aadhaar 12-box auto-advance
@@ -267,8 +283,20 @@ const UI = {
       $('#f-total').value = total > 0 ? '₹ ' + Core.inr(total) : '';
       $('#f-int').value = total > 0 ? '₹ ' + Core.inr(interest) : '';
       $('#f-flat').value = total > 0 ? flat.toFixed(2) + ' %' : '';
+      // ---- live Loan summary card ----
+      const deliv = Core.num($('#f-deliv').value);
+      const doc = Math.max(amt - deliv, 0);
+      const S = (id, val) => { const e = $('#' + id); if (e) e.textContent = val; };
+      S('s-doc', '₹' + Core.inr(doc));
+      S('s-int', '₹' + Core.inr(interest));
+      S('s-rep', '₹' + Core.inr(total));
+      S('s-emi', '₹' + Core.inr(emi));
+      S('s-emilabel', weeks > 0 ? `${t('weeklyEmi')} × ${weeks} ${t('weeks')}` : t('weeklyEmi'));
+      const dv = $('#f-date').value;
+      if (dv) { const d = new Date(dv); d.setDate(d.getDate() + 7); S('s-due', Core.fmtDMY(d)); } else S('s-due', '—');
     };
-    ['f-amt', 'f-tenure', 'f-emi'].forEach((id) => $('#' + id).oninput = recalc);
+    ['f-amt', 'f-tenure', 'f-emi', 'f-deliv', 'f-date'].forEach((id) => { const e = $('#' + id); if (e) e.oninput = e.onchange = recalc; });
+    recalc();
 
     // Group dropdown — list only the groups that belong to the chosen center
     const fillGroups = () => {
@@ -438,6 +466,7 @@ const UI = {
             <div class="ct-n">${esc(node.center.centerName || '')}${node.pending ? pendDot : ''}</div>
             <div class="ct-v">${csub}</div>
           </div>
+          <div class="ctr-amt"><div class="vv num">${money(node.amt)}</div></div>
           <div class="ctr-prog">
             <div class="ct-bar"><i style="width:${node.pct}%"></i></div>
             <div class="ct-pm"><span>${t('collected')} ${money(node.col)}</span><span>${node.pct}%</span></div>
@@ -1612,8 +1641,6 @@ const UI = {
           <div class="eodrow"><span>Loan Disbursed${disbEditable ? '' : ' (auto)'}</span>${money('a-disb', disbVal, !disbEditable)}</div>
           <div class="eodrow"><span>Expenses</span><button class="mini" id="m-addexp">+ Add</button></div>
           <div id="exp-list"></div>
-          <div class="eodrow"><span>Expenses Total</span>${money('a-exptot', 0, 1)}</div>
-          <div class="eodrow"><span>Bank Deposit</span>${money('m-bank', st.bankDeposit)}</div>
           <div class="eodrow tot"><span>Total Cash Out</span>${money('a-cashout', 0, 1)}</div>
         </div>
       </div>
@@ -1640,13 +1667,13 @@ const UI = {
     };
 
     const recompute = () => {
-      st.addFund = num('m-fund'); st.bankDeposit = num('m-bank');
+      st.addFund = num('m-fund'); st.bankDeposit = 0;
       const expTot = st.expenses.reduce((s, e) => s + Core.num(e.amt), 0);
       const cashIn = auto.emiCollected + st.addFund;
       const disbursed = disbEditable ? num('a-disb') : disbVal;
-      const cashOut = disbursed + expTot + st.bankDeposit;
+      const cashOut = disbursed + expTot;
       const cih = auto.opening + cashIn - cashOut;
-      setRO('a-cashin', cashIn); setRO('a-exptot', expTot); setRO('a-cashout', cashOut);
+      setRO('a-cashin', cashIn); setRO('a-cashout', cashOut);
       const cihEl = $('#a-cih');
       cihEl.textContent = '₹ ' + Core.inr(cih);
       cihEl.style.color = '#fff';
@@ -1654,7 +1681,7 @@ const UI = {
     };
 
     $('#eod-date').onchange = (e) => { this._eodDate = e.target.value; this.eodEntry(host); };
-    host.querySelectorAll('#m-fund,#m-bank,#a-disb').forEach((x) => x.oninput = recompute);
+    host.querySelectorAll('#m-fund,#a-disb').forEach((x) => x.oninput = recompute);
     $('#m-addexp').onclick = () => { st.expenses.push({ name: '', amt: 0 }); renderExp(); };
     try { renderExp(); recompute(); } catch (e) { console.error('EOD calc error', e); toast('EOD calc: ' + (e.message || e)); }
 
@@ -1763,7 +1790,6 @@ const UI = {
         ['Overdue', R('overdue'), 'Total Cash In', R('totalCashIn')],
         ['Total Expected', R('totalExpected'), 'Loan Disbursed', R('loanDisbursed')],
         ['Outstanding', R('outstanding'), 'Expenses', R('expensesTotal')],
-        ['', '', 'Bank Deposit', R('bankDeposit')],
         ['', '', 'Total Cash Out', R('totalCashOut')],
         ['CASH IN HAND', R('cashInHand'), 'Status', (rec.status || 'open').toUpperCase()],
       ],
