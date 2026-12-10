@@ -916,3 +916,15 @@ h2, .dval, .top .title{ letter-spacing:-.02em }
 .notifrow .nd.crit{background:#E5484D}.notifrow .nd.warn{background:#E39400}.notifrow .nd.ok{background:#16A34A}
 .notifempty{padding:20px 14px;color:var(--muted);font-size:13px;text-align:center}
 @media(max-width:640px){.topsearch{display:none}.top .title{font-size:14px}}
+
+/* ---- Loan Records: center row styled like Centers list (avatar + name/place + level %) ---- */
+.ntr.ctr-row{display:flex;align-items:center;gap:12px;padding:13px 16px}
+.ntr.ctr-row .ntr-chev{flex:0 0 auto;color:var(--muted);transition:transform .15s;font-size:12px}
+.ntr.ctr-row .ntr-chev.open{transform:rotate(90deg)}
+.ntr.ctr-row .ctr-main{flex:1 1 auto;min-width:0}
+.ntr.ctr-row .ct-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.ntr.ctr-row .ctr-prog{flex:0 0 190px;max-width:190px;display:flex;flex-direction:column;gap:5px}
+@media(max-width:640px){
+  .ntr.ctr-row{flex-wrap:wrap}
+  .ntr.ctr-row .ctr-prog{flex:1 1 100%;max-width:none}
+}

@@ -363,6 +363,9 @@ const UI = {
     const today0 = new Date(); today0.setHours(0, 0, 0, 0);
     const todayISO = () => { const d = new Date(), p = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
     const pendDot = `<span class="pend-dot" title="${t('pendingCollection')}"></span>`;
+    const AVG = ['#7A6CF0', '#FB6FA0', '#2FD4C0', '#FBB24C', '#5BA7FF', '#9D6CF0', '#F0657A', '#19B38A'];
+    const avFor = (s) => AVG[Math.abs(String(s || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % AVG.length];
+    const initFor = (s) => esc(String(s || '??').trim().slice(0, 2).toUpperCase());
     // a loan is "pending" ONLY when an instalment is due TODAY and not yet paid (overdue is NOT shown here)
     const isPending = (l) => {
       if (Core.loanStatus(l) === 'Closed') return false;
@@ -397,15 +400,17 @@ const UI = {
         const groupsMap = {};
         cl.forEach((l) => { const k = l.groupId || 'ungrouped'; (groupsMap[k] = groupsMap[k] || { id: k, name: l.groupName || t('ungrouped'), number: l.groupNumber || '', loans: [] }).loans.push(l); });
         const groups = Object.values(groupsMap).sort((a, b) => (a.name > b.name ? 1 : -1));
-        let camt = 0, ccol = 0;
+        let camt = 0, ccol = 0, cexp = 0;
         groups.forEach((g) => {
           g.loans.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
           g.amt = g.loans.reduce((s, l) => s + Core.num(l.loanAmt), 0);
           g.col = g.loans.reduce((s, l) => s + Core.totalCollected(l.id), 0);
+          g.exp = g.loans.reduce((s, l) => s + (Core.num(l.totalCollectable) || Core.num(l.emi) * (parseInt(l.tenure || 0, 10) || 0)), 0);
+          g.pct = g.exp > 0 ? Math.round(g.col / g.exp * 100) : 0;
           g.pending = g.loans.some(isPending);
-          camt += g.amt; ccol += g.col;
+          camt += g.amt; ccol += g.col; cexp += g.exp;
         });
-        tree.push({ center: c, count: cl.length, groups, amt: camt, col: ccol, pending: groups.some((g) => g.pending) });
+        tree.push({ center: c, count: cl.length, groups, amt: camt, col: ccol, exp: cexp, pct: cexp > 0 ? Math.round(ccol / cexp * 100) : 0, pending: groups.some((g) => g.pending) });
       });
       return tree;
     };
@@ -424,15 +429,19 @@ const UI = {
       tree.forEach((node) => {
         const cnum = node.center.centerNumber;
         const copen = searching || EC.has(cnum);
+        const cname = node.center.centerName || cnum;
         const csub = [esc(cnum), node.center.village ? esc(node.center.village) : '', node.count + ' ' + t('customers')].filter(Boolean).join(' · ');
-        rows += `<div class="ntr lvl0 ${copen ? 'exp' : ''}" data-center="${esc(cnum)}" role="button">
-          <div class="ntr-name" style="padding-left:14px">
-            <span class="ntr-chev ${copen ? 'open' : ''}">▸</span>
-            <span class="ntr-txt"><b>${esc(node.center.centerName || '')}${node.pending ? pendDot : ''}</b><small>${csub}</small><span class="m-metrics">${t('loanAmt')} ${money(node.amt)} · ${t('collected')} ${money(node.col)}</span></span>
+        rows += `<div class="ntr lvl0 ctr-row ${copen ? 'exp' : ''}" data-center="${esc(cnum)}" role="button">
+          <span class="ntr-chev ${copen ? 'open' : ''}">▸</span>
+          <div class="ct-ava" style="background:${avFor(cname)}">${initFor(cname)}</div>
+          <div class="ctr-main">
+            <div class="ct-n">${esc(node.center.centerName || '')}${node.pending ? pendDot : ''}</div>
+            <div class="ct-v">${csub}</div>
           </div>
-          <div class="ntr-num">${money(node.amt)}</div>
-          <div class="ntr-num">${money(node.col)}</div>
-          <div class="ntr-actcol"></div>
+          <div class="ctr-prog">
+            <div class="ct-bar"><i style="width:${node.pct}%"></i></div>
+            <div class="ct-pm"><span>${t('collected')} ${money(node.col)}</span><span>${node.pct}%</span></div>
+          </div>
         </div>`;
         if (!copen) return;
         node.groups.forEach((g) => {
